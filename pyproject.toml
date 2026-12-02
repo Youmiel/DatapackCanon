@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "datapack-canon"
+version = "0.1.0"
+description = "数据包的语法归一与契约层：多套方言归一成唯一的规范形状"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/Youmiel/DatapackCanon"
+Repository = "https://github.com/Youmiel/DatapackCanon"
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+datapack_canon = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
