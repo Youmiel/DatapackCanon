@@ -7,4 +7,4 @@
 
 from __future__ import annotations
 
-__all__ = ["loot", "recipe", "template", "trade"]
+__all__ = ["loot", "recipe", "tag", "template", "trade"]

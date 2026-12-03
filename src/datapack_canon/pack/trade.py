@@ -20,6 +20,27 @@ from __future__ import annotations
 SCHEMA_VERSION = 1
 
 
+def count_range(value: object) -> tuple[float, float | None] | None:
+    """识别 `{min, max}` 形式的数量区间 → `(下限, 上限)`。
+
+    只写了 `min` 时上限返回 `None`——「单边区间」与「双边区间」是不同形状，
+    调用方需要知道该不该取中点。不是区间形状（含 `bool`，它是 `int` 子类）
+    时返回 `None`，由调用方走普通数量分支。
+
+    这一层只做**识别**：`min` / `max` 是不是数字、有没有 `max`。取中点、
+    向上取整是**期望口径**，留在下游——否则每多一个消费者就要重写一遍识别。
+    """
+    if not isinstance(value, dict):
+        return None
+    low = value.get("min")
+    if isinstance(low, bool) or not isinstance(low, (int, float)):
+        return None
+    high = value.get("max")
+    if isinstance(high, bool) or not isinstance(high, (int, float)):
+        return float(low), None
+    return float(low), float(high)
+
+
 def parse_item_stack(node: object) -> dict | None:
     """`{id, count, components}` → 归一形状。也接受裸字符串。"""
     if isinstance(node, str):

@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from .facts import FactRowError, is_fact_row, iter_rows, require_fact_row
 from .upstream import (
     INTERMEDIATE,
     PRODUCED,
@@ -24,8 +25,12 @@ __all__ = [
     "RA_REQUIREMENTS",
     "WGSC_REQUIREMENTS",
     "CheckResult",
+    "FactRowError",
     "Requirement",
     "check",
     "check_all",
+    "is_fact_row",
+    "iter_rows",
     "problems",
+    "require_fact_row",
 ]

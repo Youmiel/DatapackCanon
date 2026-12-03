@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from datapack_canon.contracts import INTERMEDIATE, RA_REQUIREMENTS, check, check_all, problems
-from datapack_canon.pack.trade import level, parse_item_stack, segment, trade_id
+from datapack_canon.pack.trade import count_range, level, parse_item_stack, segment, trade_id
 from datapack_canon.util.graph import component_members, cycles_of, strongly_connected
 from datapack_canon.util.ident import local_id, namespace_of
 from datapack_canon.util.json import JsonError, dumps, iter_jsonl, read_json, read_json_object, write_json, write_jsonl
@@ -29,6 +29,21 @@ def test_trade_path_helpers():
     assert segment(label, "villager_trade", 1) == "1"
     assert level(label, "villager_trade") == 1
     assert level("data/minecraft/villager_trade/armorer/level_2.json", "villager_trade") == 2
+
+
+def test_count_range_detects_two_sided_interval():
+    assert count_range({"min": 5, "max": 64}) == (5.0, 64.0)
+
+
+def test_count_range_single_sided_has_no_upper():
+    assert count_range({"min": 7}) == (7.0, None)
+
+
+def test_count_range_rejects_non_intervals():
+    assert count_range(3) is None
+    assert count_range({"max": 9}) is None
+    assert count_range({"min": True, "max": 4}) is None
+    assert count_range({"min": "5", "max": 9}) is None
 
 
 # ---------------------------------------------------------------- graph
