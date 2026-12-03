@@ -9,12 +9,23 @@
 
 `values` 里有两种写法都要收：
 
-- 字符串，可能是 `#` 开头的嵌套引用（老格式），也可能本身就是另一条 tag 的 id；
+- 字符串：`#` 开头的嵌套引用，或普通实体 id；
 - `{id: ...}` 对象（1.21+ 的写法）。
 
 `nested` 是上游单独挑出来的嵌套引用，不带 `#`。归一后统一成一种表示：
 **嵌套引用带 `#` 前缀，顺序保持原样**。两者顺序不能拆开重排——展开结果按
 首次出现顺序输出，把嵌套项挪到末尾会改变下游看到的顺序。
+
+**裸名一律当实体，不递归。** 曾按「1.21 前可能直接写标签 id」加过一支
+「不带 `#` 但确实是本注册表标签就递归」，结果在真实的 vanilla 数据上打穿了：
+`terracotta` / `sand` / `dirt` / `ice` / `snow` / `anvil` / `air` / `fire` / `mud` /
+`cave_vines` / `stone_bricks` 这些名字**既是方块/物品，又是同名标签**。
+递归把「tags/block/terracotta 里的 minecraft:terracotta 这个**方块**」当成了
+「对自己的引用」，`visited` 直接把它吃掉，于是该标签少一个成员，
+`mineable/pickaxe` 也随之少一整套陶瓦，下游的工具前置静默消失。
+26.3 的 `tag.jsonl` 里 84 处「裸名恰好也是标签名」**全部**是这种撞车，
+没有一处是真正的裸名嵌套引用——上游已经把嵌套单独放在 `nested` 里。
+所以判据只能是 `#` 前缀：要不要递归由**写法**决定，不由「这个名字是否为标签」决定。
 
 展开语义是**「其中有任一个」**：`expand` 取最终条目，去重、保持首现顺序、
 带环检测与深度上限。「随机取一个」是另一种语义（战利品表的 tag 条目要求每个
@@ -120,6 +131,7 @@ class TagTable:
             return cached
 
         out: list[str] = []
+        seen: set[str] = set()
         visited: set[tuple[str, str]] = set()
 
         def walk(current: str, depth: int) -> None:
@@ -132,10 +144,15 @@ class TagTable:
             for value in row.members:
                 if value.startswith("#"):
                     walk(value[1:], depth + 1)
-                elif self._row(registry, value) is not None:
-                    # 不带 `#` 但确实是本注册表里的标签：1.21 前的写法也要递归。
-                    walk(value, depth + 1)
-                elif value not in out:
+                elif value not in seen:
+                    # 裸名就是实体 id。**不要**因为「这个名字也是标签」就递归：
+                    # 方块/物品名与标签名大量撞车（terracotta、sand、anvil…），
+                    # 递归会把标签里的同名实体当成自引用而丢掉。见模块 docstring。
+                    #
+                    # `seen` 单独记一份而不是 `value not in out`：最大标签
+                    # （`blocks_motion_no_leaves` 986 个成员）用线性扫描是 O(n²)。
+                    # 实测全 883 个标签 29.4 ms → 5.1 ms，输出逐项相同。
+                    seen.add(value)
                     out.append(value)
 
         walk(tag, 0)

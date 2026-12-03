@@ -50,15 +50,35 @@ def test_expand_is_recursive_ordered_and_deduplicated():
     assert table.members("minecraft:item", "a") == ("#b", "minecraft:one")
 
 
-def test_expand_follows_plain_tag_ids_too():
-    """1.21 前的写法可能直接写标签 id，不带 `#`。"""
+def test_expand_does_not_recurse_into_plain_names():
+    """裸名一律当实体，即使它恰好也是本注册表里的标签名。
+
+    真实数据里「方块/物品名」与「标签名」大量撞车（`terracotta`、`sand`、
+    `anvil`、`ice`…）。按名字递归会把标签里的同名**实体**当成自引用吃掉：
+    `tags/block/terracotta` 里的 `minecraft:terracotta` 是方块，不是标签。
+    """
     table = TagTable(
         [
-            TagRow(registry="minecraft:item", tag="outer", members=("inner",)),
-            TagRow(registry="minecraft:item", tag="inner", members=("minecraft:leaf",)),
+            TagRow(registry="minecraft:block", tag="minecraft:terracotta", members=("minecraft:terracotta", "minecraft:white_terracotta")),
+            TagRow(registry="minecraft:block", tag="minecraft:mineable/pickaxe", members=("minecraft:terracotta",)),
         ]
     )
-    assert table.expand("minecraft:item", "outer") == ("minecraft:leaf",)
+    assert table.expand("minecraft:block", "minecraft:terracotta") == (
+        "minecraft:terracotta",
+        "minecraft:white_terracotta",
+    )
+    assert table.expand("minecraft:block", "minecraft:mineable/pickaxe") == ("minecraft:terracotta",)
+
+
+def test_expand_nested_reference_shares_a_name_with_an_entity():
+    """`#` 前缀才是递归的判据：同名时 `#terracotta` 指标签、裸名指方块。"""
+    table = TagTable(
+        [
+            TagRow(registry="minecraft:block", tag="minecraft:terracotta", members=("minecraft:terracotta",)),
+            TagRow(registry="minecraft:block", tag="outer", members=("#minecraft:terracotta", "minecraft:terracotta")),
+        ]
+    )
+    assert table.expand("minecraft:block", "outer") == ("minecraft:terracotta",)
 
 
 def test_expand_is_cycle_safe_and_depth_bounded():
