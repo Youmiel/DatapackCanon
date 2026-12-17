@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .syntax import Entry, Pool, Table, _entry
+from .syntax import Entry, Pool, Table, _entry, normalize_table
 
 
 def walk_entry(node: object, depth: int = 0) -> tuple[list[dict], list[str]]:
@@ -31,6 +31,11 @@ def flatten_entry(entry: Entry) -> dict:
 
     `weight` / `quality` 只在原数据写了才出：缺省与显式 1 是不同的事实
     （前者「没参与权重竞争」，后者「参与且权重 1」），下游按 `weight ?? 1` 读。
+
+    内联子表（`value` 是表对象）的条目不带 `extra.value`：整张子表会作为
+    子行摊到下面，父行再留一份副本会让事实体积翻倍、且与子行不一致。
+    父行改留 `extra.inline = true`：孩子已经在同层，「这里本来有一张内联表」
+    这件事还得能看见，否则读者无法区分「包了一层内联表」与「什么都没包」。
     """
     row: dict[str, Any] = {
         "kind": entry.kind,
@@ -43,8 +48,27 @@ def flatten_entry(entry: Entry) -> dict:
     row["children"] = entry.declared_children
     row["conditions"] = [dict(condition) for condition in entry.conditions]
     row["functions"] = [dict(function) for function in entry.functions]
-    row["extra"] = entry.extra
+    extra = entry.extra
+    if entry.inline_table is not None:
+        extra = {key: value for key, value in extra.items() if key != "value"}
+        extra["inline"] = True
+    row["extra"] = extra
     return row
+
+
+def inline_entries(entry: Entry) -> list[Entry]:
+    """内联子表（`value` 是表对象）的顶层条目。
+
+    这类条目没有表 id，不能按表引用展开，只能就地求值：`equipment/*` 的
+    装备稿件就是这种写法，不摊平则那条产品没有任何事实行。
+    子表自己的 `conditions` / `functions` 不往上合——它们描述的是整张子表，
+    摊到每个产物上会重复计入。
+    """
+    doc = entry.inline_table
+    if doc is None:
+        return []
+    table = normalize_table(doc, "inline")
+    return [one for pool in table.pools for one in pool.entries]
 
 
 def _number(value: float) -> int | float:
@@ -65,17 +89,27 @@ def _flatten_tree(
     （`alternatives` / `group` / `sequence`）：只留 `children` 计数的话，
     「二选一」与「两个都给」在事实层面长得一模一样。
     容器自身的行同时带自己的 id 与类型，子条目的 `group_id` 能对上它。
+
+    内联子表的条目按同一套路径缀 `t<下标>` 摊开，分组类型记 `inline_table`：
+    它们不在原数据的 `children` 数组里，但产物身份与「表里有什么」同构。
     """
     row = flatten_entry(entry)
     if entry.is_container:
         row["group_id"] = path
         row["group_kind"] = entry.kind
+    elif entry.inline_table is not None:
+        # 内联父行也是分组来源：子行的 `group_id` 指向它。
+        # 不给它 id，子行就引用了一个不存在的分组。
+        row["group_id"] = path
+        row["group_kind"] = "inline_table"
     elif group_id is not None:
         row["group_id"] = group_id
         row["group_kind"] = group_kind
     out.append(row)
     for index, child in enumerate(entry.children):
         _flatten_tree(child, f"{path}c{index}", path, entry.kind, out)
+    for index, child in enumerate(inline_entries(entry)):
+        _flatten_tree(child, f"{path}t{index}", path, "inline_table", out)
 
 
 def flatten_pool(pool: Pool, index: int = 0) -> dict:

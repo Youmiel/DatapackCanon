@@ -139,3 +139,44 @@ def test_walk_entry_flattens_single_node():
     assert rows[0]["name"] == "minecraft:x"
     # 非容器条目、且不在任何分组里时没有 group_id
     assert "group_id" not in rows[0]
+
+
+def _inline_table_doc() -> dict:
+    return {
+        "pools": [
+            {
+                "entries": [
+                    {
+                        "type": "minecraft:loot_table",
+                        "value": {
+                            "pools": [
+                                {
+                                    "rolls": 1,
+                                    "entries": [
+                                        {"type": "minecraft:item", "name": "minecraft:chainmail_helmet"}
+                                    ],
+                                }
+                            ]
+                        },
+                    }
+                ]
+            }
+        ]
+    }
+
+
+def test_inline_table_entries_are_flattened():
+    """`value` 是表对象时没有表 id，产物必须就地摊开。"""
+    payload = fact_payload(normalize_table(_inline_table_doc(), "minecraft:t"))
+    rows = payload["pools"][0]["entries"]
+    assert [row["kind"] for row in rows] == ["loot_table", "item"]
+    assert rows[1]["name"] == "minecraft:chainmail_helmet"
+    assert rows[1]["group_id"] == "p0e0"
+    assert rows[1]["group_kind"] == "inline_table"
+
+
+def test_inline_table_parent_keeps_no_value_copy():
+    """父行不再保留整张子表副本，改用 `inline` 标记表明已摊平。"""
+    payload = fact_payload(normalize_table(_inline_table_doc(), "minecraft:t"))
+    parent = payload["pools"][0]["entries"][0]
+    assert parent["extra"] == {"inline": True}
